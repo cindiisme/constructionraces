@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="UTF-8" />
+<style>
+  :root { --ink:#2b1a10; --yellow:#ffc21a; --orange:#ff7a1a; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#7cc35a; font-family:"Trebuchet MS",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); }
+  button, .pick, .arrow { user-select:none; -webkit-user-select:none; }
+
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:14px; overflow:auto;
+            background:radial-gradient(circle at 50% 20%, #ffe58a, #ffc21a 45%, #f39a12); z-index:5; }
+  .screen.on { display:flex; }
+  .panel { background:#fff8e6; border:4px solid var(--ink); border-radius:24px; box-shadow:0 8px 0 var(--ink);
+           padding:16px; width:min(560px,100%); max-height:100%; overflow:auto; }
+  h1 { font-size:clamp(26px,7vw,40px); text-align:center; line-height:1.05;
+       color:var(--orange); -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:0 4px 0 var(--ink); }
+  h2 { font-size:20px; margin:12px 0 6px; }
+  .sub { text-align:center; margin:8px 0 12px; font-weight:700; }
+  .btn { border:3px solid var(--ink); border-radius:14px; background:#fff; font:inherit; font-weight:800; font-size:17px;
+         padding:10px 16px; cursor:pointer; box-shadow:0 4px 0 var(--ink); color:var(--ink); }
+  .btn:active { transform:translateY(3px); box-shadow:0 1px 0 var(--ink); }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn.go { background:#2fb14a; color:#fff; font-size:21px; }
+  .btn.orange { background:var(--orange); color:#fff; }
+  .btn.small { font-size:13px; padding:6px 10px; box-shadow:0 3px 0 var(--ink); }
+  input.txt { width:100%; font:inherit; font-weight:800; font-size:20px; padding:10px 12px; border:3px solid var(--ink); border-radius:14px; background:#fff; }
+  input.code { text-transform:uppercase; letter-spacing:8px; text-align:center; font-size:26px; }
+  .stack { display:flex; flex-direction:column; gap:10px; }
+  .or { text-align:center; font-weight:800; opacity:.6; margin:4px 0; }
+  .center { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .msg { min-height:20px; text-align:center; color:#b3261e; font-weight:800; margin-top:8px; }
+  .note { text-align:center; font-size:13px; margin-top:10px; line-height:1.45; opacity:.85; }
+
+  .roomcode { text-align:center; font-size:46px; font-weight:900; letter-spacing:10px; color:#fff;
+              -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:0 4px 0 var(--ink); }
+  .share { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; margin:6px 0; }
+  .share img { width:130px; height:130px; border:3px solid var(--ink); border-radius:12px; background:#fff; }
+  .share .lnk { font-size:12px; word-break:break-all; max-width:260px; }
+  .plist .row { display:flex; align-items:center; gap:8px; padding:6px 8px; border:3px solid var(--ink); border-radius:14px; margin-bottom:6px; background:#fff; }
+  .tag { width:30px; height:30px; border-radius:50%; border:3px solid var(--ink); display:flex; align-items:center; justify-content:center; font-weight:900; color:#fff; flex:none; }
+  .plist .nm { flex:1; font-weight:800; }
+  .plist canvas { width:40px; height:40px; }
+  .picks { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .pick { border:3px solid var(--ink); border-radius:12px; background:#f2ead6; cursor:pointer; padding:3px; display:flex; flex-direction:column; align-items:center; }
+  .pick canvas { width:100%; max-width:64px; aspect-ratio:1; }
+  .pick span { font-size:10px; font-weight:800; text-align:center; }
+  .pick.sel { background:#ffe07a; outline:3px solid var(--orange); }
+  .pick.taken { opacity:.25; cursor:not-allowed; }
+
+  /* race */
+  #game { position:fixed; inset:0; display:none; flex-direction:column; touch-action:none; }
+  #game.on { display:flex; }
+  #view { flex:1; position:relative; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #controls { display:flex; gap:10px; padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+              background:repeating-linear-gradient(45deg,#ffc21a 0 18px,#2b1a10 18px 36px); }
+  .arrow { flex:1; height:110px; border:4px solid var(--ink); border-radius:22px; font-size:54px; font-weight:900; color:#fff;
+           display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:none;
+           box-shadow:0 7px 0 var(--ink); -webkit-text-stroke:2px var(--ink); }
+  .arrow.down { transform:translateY(5px); box-shadow:0 2px 0 var(--ink); }
+
+  /* results */
+  .podium { display:flex; align-items:flex-end; justify-content:center; gap:8px; margin:12px 0 6px; }
+  .step { width:32%; text-align:center; }
+  .step canvas { width:70px; height:70px; }
+  .step .block { border:4px solid var(--ink); border-radius:14px 14px 0 0; display:flex; justify-content:center;
+                 font-size:28px; font-weight:900; color:#fff; padding-top:6px; -webkit-text-stroke:1.5px var(--ink); }
+  .step .nm { font-weight:900; font-size:15px; word-break:break-word; }
+  .step .tm { font-size:12px; font-weight:700; margin-bottom:4px; }
+  table { width:100%; border-collapse:collapse; margin-top:6px; font-weight:700; }
+  td,th { padding:5px; border-bottom:2px dashed #d9c9a5; text-align:left; font-size:14px; }
+
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px;
+           border-radius:12px; font-weight:700; z-index:50; display:none; max-width:90vw; text-align:center; }
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<div id="home" class="screen on">
+  <div class="panel">
+    <h1>🚧 Construction Crew Racers 🚧</h1>
+    <p class="sub">Race your friends – each on your own phone!</p>
+    <div class="stack">
+      <input id="nameIn" class="txt" maxlength="12" placeholder="Your name" autocomplete="off">
+      <button class="btn orange" id="createBtn">🏗️ Create a room</button>
+      <div class="or">— or join a friend —</div>
+      <input id="codeIn" class="txt code" maxlength="4" placeholder="CODE" autocomplete="off">
+      <button class="btn go" id="joinBtn">🚀 Join room</button>
+    </div>
+    <div class="msg" id="homeMsg"></div>
+    <p class="note">Up to 5 players per room. Several groups can play at the same time in different rooms.</p>
+  </div>
+</div>
+
+<!-- ============ LOBBY ============ -->
+<div id="lobby" class="screen">
+  <div class="panel">
+    <div class="sub" style="margin:0">Room code</div>
+    <div class="roomcode" id="roomCode">----</div>
+    <div class="share">
+      <img id="qr" alt="QR code to join">
+      <div>
+        <div class="lnk" id="shareLink"></div>
+        <div class="center" style="justify-content:flex-start;margin-top:6px"><button class="btn small" id="copyBtn">📋 Copy link</button></div>
+      </div>
+    </div>
+    <div class="msg" id="lobbyNotice" style="color:var(--ink)"></div>
+    <h2>Players (<span id="pCount">0</span>/5)</h2>
+    <div class="plist" id="plist"></div>
+    <h2>Pick your vehicle</h2>
+    <div class="picks" id="picks"></div>
+    <div class="center">
+      <button class="btn go" id="startBtn">🏁 START RACE</button>
+    </div>
+    <div class="msg" id="lobbyMsg"></div>
+    <div class="center"><button class="btn small" id="leaveBtn">🚪 Leave room</button></div>
+  </div>
+</div>
+
+<!-- ============ RESULTS ============ -->
+<div id="results" class="screen">
+  <div class="panel">
+    <h1>🏆 Leaderboard 🏆</h1>
+    <div class="podium" id="podium"></div>
+    <table id="fullTable"></table>
+    <div class="center" id="hostBtns">
+      <button class="btn go" id="againBtn">🔁 Race Again</button>
+      <button class="btn" id="lobbyBtn">👷 Change Vehicles</button>
+    </div>
+    <div class="msg" id="resMsg" style="color:var(--ink)"></div>
+    <div class="center"><button class="btn small" id="leaveBtn2">🚪 Leave room</button></div>
+  </div>
+</div>
+
+<!-- ============ GAME ============ -->
+<div id="game">
+  <div id="view"><canvas id="cv"></canvas></div>
+  <div id="controls">
+    <div class="arrow" id="leftBtn">◀</div>
+    <div class="arrow" id="rightBtn">▶</div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ===================== Config (from server) ===================== */
+const INIT_ROOM = <?!= JSON.stringify(room) ?>;
+const APP_URL   = <?!= JSON.stringify(appUrl) ?>;
+
+const VEHICLES = [
+  { id:"excavator", name:"Excavator" }, { id:"bulldozer", name:"Bulldozer" }, { id:"dump", name:"Dump Truck" },
+  { id:"mixer", name:"Cement Mixer" }, { id:"roller", name:"Road Roller" },
+];
+const vName = id => (VEHICLES.find(v => v.id === id) || {}).name || "";
+const P_COLORS = ["#e63b2e","#2f86e0","#2fb14a","#9b4fd6","#ff7a1a"];
+const ROAD_W = 300, LANES = 3, TRACK_LEN = 14000;
+const MAX_SPEED = 470, ACCEL = 300, FREEZE_MS = 1000, CAR_LEN = 92;
+
+/* =====================================================================
+   DRAWING HELPERS
+   ===================================================================== */
+const INK = "#2b1a10";
+function rr(ctx, x, y, w, h, r) {
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+}
+function fillStroke(ctx, fill, lw) { ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke(); }
+function shade(hex, amt) {             // lighten (+) / darken (-) a hex colour
+  const n = parseInt(hex.slice(1), 16);
+  const f = c => Math.max(0, Math.min(255, Math.round(c + amt*255)));
+  return `rgb(${f(n>>16)},${f((n>>8)&255)},${f(n&255)})`;
+}
+function eyes(ctx, x, y, s, look = 0, blink = false) {   // cartoon eyes on the windshield
+  for (const k of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(x + k*7*s, y, 5.5*s, blink ? 1.2*s : 6.5*s, 0, 0, 7);
+    fillStroke(ctx, "#fff", 1.6*s);
+    if (!blink) {
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x + k*7*s + look*1.8*s, y - 1.5*s, 3*s, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x + k*7*s + look*1.8*s + 1*s, y - 2.6*s, 1*s, 0, 7); ctx.fill();
+    }
+  }
+}
+function treads(ctx, x, y, w, h, s, t) {             // crawler tracks with moving tread lines
+  rr(ctx, x, y, w, h, 6*s); fillStroke(ctx, "#3a3a40", 2.5*s);
+  ctx.save(); rr(ctx, x, y, w, h, 6*s); ctx.clip();
+  ctx.strokeStyle = "#6b6b74"; ctx.lineWidth = 2*s;
+  const off = ((t * 60) % 9) * s;
+  for (let yy = y - 9*s + off; yy < y + h; yy += 9*s) { ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke(); }
+  ctx.restore();
+}
+function wheel(ctx, x, y, s) { rr(ctx, x - 6*s, y - 9*s, 12*s, 18*s, 4*s); fillStroke(ctx, "#2a2a2e", 2*s); }
+
+/* Top-down cartoon vehicles, centred on (x,y), facing up. Approx 64 wide x 96 long at s=1 */
+function drawVehicle(ctx, id, x, y, s, t = 0, opt = {}) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (opt.wobble) ctx.rotate(Math.sin(t*40) * 0.12);
+  const lw = 2.6*s, blink = (Math.floor(t*10) % 37) === 0;
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(4*s, 6*s, 34*s, 50*s, 0, 0, 7); ctx.fill();
+
+  if (id === "excavator") {
+    treads(ctx, -32*s, -22*s, 15*s, 60*s, s, t); treads(ctx, 17*s, -22*s, 15*s, 60*s, s, t);
+    ctx.save(); ctx.rotate(Math.sin(t*2.2)*0.08);
+    // boom arm + bucket
+    rr(ctx, -6*s, -62*s, 12*s, 50*s, 5*s); fillStroke(ctx, "#ffc21a", lw);
+    ctx.beginPath(); ctx.moveTo(-14*s, -60*s); ctx.lineTo(14*s, -60*s); ctx.lineTo(10*s, -50*s); ctx.lineTo(-10*s, -50*s); ctx.closePath(); fillStroke(ctx, "#8a8f98", lw);
+    for (const k of [-8,-2,4,10]) { ctx.beginPath(); ctx.moveTo(k*s, -60*s); ctx.lineTo(k*s, -65*s); ctx.lineWidth = 2*s; ctx.strokeStyle = INK; ctx.stroke(); }
+    // turret
+    rr(ctx, -24*s, -20*s, 48*s, 52*s, 12*s); fillStroke(ctx, "#ffc21a", lw);
+    rr(ctx, -24*s, 20*s, 48*s, 12*s, 6*s); fillStroke(ctx, "#5b5b63", lw);   // counterweight
+    rr(ctx, -21*s, -17*s, 24*s, 22*s, 6*s); fillStroke(ctx, "#bfe6ff", lw);  // cab glass
+    eyes(ctx, -9*s, -7*s, s*0.85, Math.sin(t*1.3), blink);
+    ctx.fillStyle = INK; ctx.fillRect(8*s, -12*s, 8*s, 4*s); ctx.fillRect(8*s, -4*s, 8*s, 4*s);
+    ctx.restore();
+  }
+  else if (id === "bulldozer") {
+    treads(ctx, -33*s, -26*s, 16*s, 64*s, s, t); treads(ctx, 17*s, -26*s, 16*s, 64*s, s, t);
+    // blade
+    ctx.beginPath(); ctx.moveTo(-40*s, -44*s); ctx.quadraticCurveTo(0, -54*s, 40*s, -44*s); ctx.lineTo(38*s, -34*s); ctx.quadraticCurveTo(0, -42*s, -38*s, -34*s); ctx.closePath();
+    fillStroke(ctx, "#ffc21a", lw);
+    ctx.strokeStyle = INK; ctx.lineWidth = 3*s; ctx.beginPath(); ctx.moveTo(-14*s, -36*s); ctx.lineTo(-14*s, -26*s); ctx.moveTo(14*s, -36*s); ctx.lineTo(14*s, -26*s); ctx.stroke();
+    rr(ctx, -19*s, -30*s, 38*s, 68*s, 10*s); fillStroke(ctx, "#ff7a1a", lw);    // body
+    for (let k = 0; k < 4; k++) { ctx.fillStyle = shade("#ff7a1a", -.18); ctx.fillRect(-12*s, (-22 + k*6)*s, 24*s, 2.5*s); } // grille
+    rr(ctx, -16*s, 2*s, 32*s, 28*s, 7*s); fillStroke(ctx, "#bfe6ff", lw);       // cab
+    eyes(ctx, 0, 13*s, s*0.9, Math.sin(t*1.1), blink);
+    ctx.beginPath(); ctx.arc(12*s, -18*s, 4*s, 0, 7); fillStroke(ctx, "#555", 2*s); // exhaust
+    // puff of smoke
+    ctx.fillStyle = "rgba(90,90,90,.35)"; ctx.beginPath(); ctx.arc(14*s + Math.sin(t*9)*2*s, -26*s - ((t*30)%10)*s, 4*s, 0, 7); ctx.fill();
+  }
+  else if (id === "dump") {
+    for (const yy of [-30, 10, 28]) { wheel(ctx, -27*s, yy*s, s); wheel(ctx, 27*s, yy*s, s); }
+    rr(ctx, -24*s, -46*s, 48*s, 30*s, 9*s); fillStroke(ctx, "#e63b2e", lw);      // cab
+    rr(ctx, -19*s, -42*s, 38*s, 16*s, 6*s); fillStroke(ctx, "#bfe6ff", lw);
+    eyes(ctx, 0, -34*s, s*0.85, Math.sin(t*1.5), blink);
+    ctx.fillStyle = "#ffe07a"; ctx.beginPath(); ctx.arc(-17*s, -47*s, 3*s, 0, 7); ctx.arc(17*s, -47*s, 3*s, 0, 7); ctx.fill();
+    rr(ctx, -26*s, -12*s, 52*s, 56*s, 6*s); fillStroke(ctx, "#9aa1ab", lw);     // bed
+    ctx.beginPath(); ctx.moveTo(-20*s, 36*s); ctx.quadraticCurveTo(-24*s, 0, -4*s, -6*s); ctx.quadraticCurveTo(22*s, -2*s, 20*s, 36*s); ctx.closePath();
+    fillStroke(ctx, "#a8703a", 2*s);                                             // dirt pile
+    ctx.fillStyle = "#7d4f24"; for (const [a,b] of [[-8,10],[6,4],[2,22],[-12,26],[12,18]]) { ctx.beginPath(); ctx.arc(a*s, b*s, 2.6*s, 0, 7); ctx.fill(); }
+  }
+  else if (id === "mixer") {
+    for (const yy of [-30, 12, 30]) { wheel(ctx, -26*s, yy*s, s); wheel(ctx, 26*s, yy*s, s); }
+    rr(ctx, -24*s, -48*s, 48*s, 30*s, 9*s); fillStroke(ctx, "#2f86e0", lw);
+    rr(ctx, -19*s, -44*s, 38*s, 16*s, 6*s); fillStroke(ctx, "#bfe6ff", lw);
+    eyes(ctx, 0, -36*s, s*0.85, Math.sin(t*1.2), blink);
+    rr(ctx, -22*s, -16*s, 44*s, 62*s, 6*s); fillStroke(ctx, "#5b6470", lw);     // chassis
+    // drum with spinning stripes
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(0, 14*s, 21*s, 30*s, 0, 0, 7); fillStroke(ctx, "#f1f1f1", lw);
+    ctx.clip();
+    ctx.strokeStyle = "#2f86e0"; ctx.lineWidth = 6*s;
+    const off = (t*40) % 22;
+    for (let k = -60; k < 60; k += 22) { ctx.beginPath(); ctx.moveTo(-24*s, (k + off)*s); ctx.lineTo(24*s, (k + off + 18)*s); ctx.stroke(); }
+    ctx.restore();
+    ctx.beginPath(); ctx.ellipse(0, 14*s, 21*s, 30*s, 0, 0, 7); ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 44*s, 8*s, 4*s, 0, 0, 7); fillStroke(ctx, "#9aa1ab", 2*s);
+  }
+  else if (id === "roller") {
+    // front drum
+    rr(ctx, -34*s, -52*s, 68*s, 26*s, 10*s); fillStroke(ctx, "#8a8f98", lw);
+    ctx.save(); rr(ctx, -34*s, -52*s, 68*s, 26*s, 10*s); ctx.clip();
+    ctx.strokeStyle = "#c9ced6"; ctx.lineWidth = 2.5*s; const off = (t*50) % 8;
+    for (let yy = -56 + off; yy < -24; yy += 8) { ctx.beginPath(); ctx.moveTo(-34*s, yy*s); ctx.lineTo(34*s, yy*s); ctx.stroke(); }
+    ctx.restore();
+    rr(ctx, -30*s, -56*s, 60*s, 8*s, 4*s); fillStroke(ctx, "#2fb14a", 2*s);       // drum guard
+    rr(ctx, -20*s, -28*s, 40*s, 70*s, 10*s); fillStroke(ctx, "#2fb14a", lw);     // body
+    wheel(ctx, -27*s, 26*s, s*1.3); wheel(ctx, 27*s, 26*s, s*1.3);
+    rr(ctx, -17*s, -16*s, 34*s, 30*s, 8*s); fillStroke(ctx, "#bfe6ff", lw);      // cab
+    eyes(ctx, 0, -2*s, s*0.9, Math.sin(t*1.4), blink);
+    ctx.fillStyle = "#ffc21a"; ctx.beginPath(); ctx.arc(0, 26*s, 5*s, 0, 7); ctx.fill(); ctx.lineWidth = 2*s; ctx.strokeStyle = INK; ctx.stroke(); // beacon
+  }
+  ctx.restore();
+}
+
+/* Obstacles (top-down) */
+const OBSTACLES = ["cone", "barrier", "rock", "mud", "bricks"];
+function drawObstacle(ctx, kind, x, y, s, hitT) {
+  ctx.save(); ctx.translate(x, y);
+  if (hitT > 0) { ctx.globalAlpha = Math.max(0.25, 1 - hitT); ctx.rotate(hitT*2); }
+  const lw = 2.4*s;
+  if (kind === "cone") {
+    for (const k of [-26, 0, 26]) {
+      ctx.save(); ctx.translate(k*s, 0);
+      rr(ctx, -13*s, -13*s, 26*s, 26*s, 4*s); fillStroke(ctx, "#ff7a1a", lw);
+      ctx.beginPath(); ctx.arc(0, 0, 9*s, 0, 7); fillStroke(ctx, "#fff", 2*s);
+      ctx.beginPath(); ctx.arc(0, 0, 4.5*s, 0, 7); fillStroke(ctx, "#ff7a1a", 2*s);
+      ctx.restore();
+    }
+  } else if (kind === "barrier") {
+    rr(ctx, -44*s, -10*s, 88*s, 20*s, 5*s); fillStroke(ctx, "#fff", lw);
+    ctx.save(); rr(ctx, -44*s, -10*s, 88*s, 20*s, 5*s); ctx.clip();
+    ctx.fillStyle = "#e63b2e";
+    for (let k = -60; k < 60; k += 20) { ctx.beginPath(); ctx.moveTo(k*s, 10*s); ctx.lineTo((k+10)*s, -10*s); ctx.lineTo((k+20)*s, -10*s); ctx.lineTo((k+10)*s, 10*s); ctx.fill(); }
+    ctx.restore(); rr(ctx, -44*s, -10*s, 88*s, 20*s, 5*s); ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.fillStyle = "#ffc21a"; ctx.beginPath(); ctx.arc(-36*s, -12*s, 5*s, 0, 7); ctx.arc(36*s, -12*s, 5*s, 0, 7); ctx.fill();
+  } else if (kind === "rock") {
+    ctx.beginPath();
+    const pts = [[-34,-6],[-22,-24],[2,-30],[26,-20],[36,2],[24,24],[-4,28],[-28,18]];
+    ctx.moveTo(pts[0][0]*s, pts[0][1]*s); for (const [a,b] of pts) ctx.lineTo(a*s, b*s); ctx.closePath();
+    fillStroke(ctx, "#8d8a85", lw);
+    ctx.fillStyle = "#b3afa8"; ctx.beginPath(); ctx.ellipse(-8*s, -12*s, 12*s, 7*s, -0.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#5f5c57"; ctx.lineWidth = 2*s; ctx.beginPath(); ctx.moveTo(6*s, -4*s); ctx.lineTo(16*s, 8*s); ctx.lineTo(10*s, 18*s); ctx.stroke();
+  } else if (kind === "mud") {
+    ctx.beginPath(); ctx.ellipse(0, 0, 42*s, 24*s, 0, 0, 7); fillStroke(ctx, "#6e4a26", lw);
+    ctx.fillStyle = "#8f6435"; ctx.beginPath(); ctx.ellipse(-10*s, -6*s, 20*s, 9*s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.ellipse(-16*s, -9*s, 6*s, 2.5*s, 0, 0, 7); ctx.fill();
+  } else if (kind === "bricks") {
+    for (const [a,b] of [[-30,4],[0,4],[30,4],[-15,-12],[15,-12]]) { rr(ctx, (a-14)*s, (b-7)*s, 28*s, 15*s, 2*s); fillStroke(ctx, "#c4552f", 2.2*s); }
+  }
+  ctx.restore();
+}
+
+
+
+/* ===================== Utilities ===================== */
+const $ = id => document.getElementById(id);
+function rid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+function store(kind) { try { return window[kind]; } catch (e) { return null; } }
+const SS = store("sessionStorage"), LS = store("localStorage");
+const sGet = (s, k) => { try { return s && s.getItem(k); } catch (e) { return null; } };
+const sSet = (s, k, v) => { try { s && (v == null ? s.removeItem(k) : s.setItem(k, v)); } catch (e) {} };
+
+// one id per browser tab, so you can test with several tabs on one computer
+let CID = sGet(SS, "ccr_cid"); if (!CID) { CID = rid(); sSet(SS, "ccr_cid", CID); }
+
+function call(fn, ...args) {
+  return new Promise((res, rej) => {
+    const runner = google.script.run.withSuccessHandler(res).withFailureHandler(rej);
+    runner[fn].apply(runner, args);
+  });
+}
+function errText(e) { return (e && e.message ? e.message : String(e)).replace(/^Exception:\s*/, "").replace(/^Error:\s*/, ""); }
+function toast(t, ms = 2500) { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", ms); }
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function iconCanvas(id, size = 96) {
+  const c = document.createElement("canvas"); c.width = size; c.height = size;
+  drawVehicle(c.getContext("2d"), id, size/2, size/2 + 2, size/120); return c;
+}
+let view = "home";
+function show(id) {
+  view = id;
+  for (const s of ["home","lobby","results"]) $(s).classList.toggle("on", s === id);
+  $("game").classList.toggle("on", id === "race");
+  if (id === "race") resize();
+}
+
+/* ===================== Sound ===================== */
+let actx = null;
+function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }
+function beep(freq, dur = 0.12, type = "square", vol = 0.08) {
+  if (!actx) return;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.value = vol;
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+  o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+}
+
+/* ===================== Server clock sync ===================== */
+let clockOffset = 0, clockSamples = [];
+function syncClock(serverNow, t0, t1) {
+  clockSamples.push({ rtt: t1 - t0, off: serverNow - (t0 + t1) / 2 });
+  if (clockSamples.length > 12) clockSamples.shift();
+  clockOffset = clockSamples.reduce((a, b) => b.rtt < a.rtt ? b : a).off;   // lowest-latency sample is most accurate
+}
+const serverNow = () => Date.now() + clockOffset;
+
+/* ===================== Room state & polling ===================== */
+let ROOM = null, snap = null, race = null, resultsRound = 0;
+let polling = false, pollTimer = null;
+
+async function serverAction(fn, ...args) {
+  const t0 = Date.now();
+  const s = await call(fn, ...args);
+  if (s) { syncClock(s.serverNow, t0, Date.now()); handleSnap(s); }
+  return s;
+}
+
+function startPolling() { clearTimeout(pollTimer); pollTimer = setTimeout(pollLoop, 50); }
+function pollSoon() { if (!polling) { clearTimeout(pollTimer); pollTimer = setTimeout(pollLoop, 0); } }
+async function pollLoop() {
+  if (!ROOM || polling) return;
+  polling = true;
+  const t0 = Date.now();
+  try {
+    const s = await call("poll", ROOM, CID, race ? myProg() : null);
+    syncClock(s.serverNow, t0, Date.now());
+    handleSnap(s);
+  } catch (e) {
+    const m = errText(e);
+    if (/not found/i.test(m)) { goHome(m); polling = false; return; }
+    toast("📶 Connection hiccup – retrying…", 1500);
+  }
+  polling = false;
+  if (ROOM) pollTimer = setTimeout(pollLoop, (race && view === "race") ? 600 : 1500);
+}
+
+function handleSnap(s) {
+  if (!ROOM) return;
+  snap = s;
+  const isRacer = s.racers.some(r => r.id === CID);
+  if (!s.inRoom && !isRacer) { goHome("You are no longer in room " + s.code + "."); return; }
+
+  if (s.state === "race" && isRacer) {
+    if (!race || race.round !== s.round) startLocalRace(s);
+    updateOthers(s);
+    if (s.done) {
+      if (resultsRound !== s.round) { resultsRound = s.round; setTimeout(() => { renderResults(); show("results"); }, race.me.finished ? 400 : 1200); }
+      else if (view === "results") renderResults();
+    } else if (view !== "race") show("race");
+  } else {
+    race = null;
+    renderLobby();
+    if (view !== "lobby") show("lobby");
+  }
+}
+
+function goHome(msg) {
+  ROOM = null; race = null; snap = null; clearTimeout(pollTimer);
+  sSet(SS, "ccr_room", null);
+  $("homeMsg").textContent = msg || "";
+  show("home");
+}
+
+/* ===================== HOME ===================== */
+$("nameIn").value = sGet(LS, "ccr_name") || "";
+$("codeIn").value = INIT_ROOM || "";
+$("codeIn").addEventListener("input", e => e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ""));
+function getName() {
+  const n = $("nameIn").value.trim();
+  if (!n) { $("homeMsg").textContent = "Type your name first 🙂"; $("nameIn").focus(); return null; }
+  sSet(LS, "ccr_name", n); return n;
+}
+async function enter(fn, ...args) {
+  unlockAudio();
+  $("homeMsg").textContent = "Connecting…";
+  for (const b of ["createBtn","joinBtn"]) $(b).disabled = true;
+  try {
+    ROOM = "pending";
+    const t0 = Date.now();
+    const s = await call(fn, ...args);
+    syncClock(s.serverNow, t0, Date.now());
+    ROOM = s.code; sSet(SS, "ccr_room", ROOM);
+    $("homeMsg").textContent = "";
+    handleSnap(s); startPolling();
+  } catch (e) { ROOM = null; $("homeMsg").textContent = errText(e); }
+  for (const b of ["createBtn","joinBtn"]) $(b).disabled = false;
+}
+$("createBtn").onclick = () => { const n = getName(); if (n) enter("createRoom", n, CID); };
+$("joinBtn").onclick = () => {
+  const n = getName(); if (!n) return;
+  const c = $("codeIn").value.trim();
+  if (c.length !== 4) { $("homeMsg").textContent = "Enter the 4-letter room code."; return; }
+  enter("joinRoom", c, n, CID);
+};
+// Re-join automatically after a page reload
+(() => { const r = sGet(SS, "ccr_room"), n = sGet(LS, "ccr_name"); if (r && n) enter("joinRoom", r, n, CID); })();
+
+/* ===================== LOBBY ===================== */
+let lobbyKey = "";
+function renderLobby() {
+  const s = snap; if (!s) return;
+  const key = JSON.stringify([s.players, s.host, s.state, s.done, s.racers.map(r => r.id)]);
+  if (key === lobbyKey) return; lobbyKey = key;
+
+  $("roomCode").textContent = s.code;
+  const link = APP_URL ? APP_URL + "?room=" + s.code : "";
+  $("shareLink").textContent = link || "Share the room code with your friends.";
+  $("qr").style.display = link ? "block" : "none";
+  if (link) $("qr").src = "https://quickchart.io/qr?size=260&margin=1&text=" + encodeURIComponent(link);
+
+  const running = s.state === "race" && !s.done;
+  $("lobbyNotice").textContent = running ? "🏎️ A race is running – you'll join the next round!" : "";
+
+  $("pCount").textContent = s.players.length;
+  const pl = $("plist"); pl.innerHTML = "";
+  for (const p of [...s.players].sort((a, b) => a.slot - b.slot)) {
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<div class="tag" style="background:${P_COLORS[p.slot]}">${p.slot + 1}</div>
+      <div class="nm">${escapeHtml(p.name)}${p.id === s.host ? " 👑" : ""}${p.id === CID ? " (you)" : ""}${p.away ? " <small style='opacity:.6'>💤 away</small>" : ""}</div>`;
+    if (p.vehicle) row.appendChild(iconCanvas(p.vehicle, 80));
+    else row.insertAdjacentHTML("beforeend", `<small style="opacity:.6">choosing…</small>`);
+    pl.appendChild(row);
+  }
+
+  const me = s.players.find(p => p.id === CID);
+  const picks = $("picks"); picks.innerHTML = "";
+  for (const v of VEHICLES) {
+    const owner = s.players.find(p => p.vehicle === v.id && p.id !== CID);
+    const card = document.createElement("div");
+    card.className = "pick" + (me && me.vehicle === v.id ? " sel" : "") + (owner ? " taken" : "");
+    card.appendChild(iconCanvas(v.id));
+    card.insertAdjacentHTML("beforeend", `<span>${owner ? escapeHtml(owner.name) : v.name}</span>`);
+    card.onclick = async () => {
+      if (owner || running) return;
+      unlockAudio();
+      try { await serverAction("pickVehicle", ROOM, CID, v.id); beep(660, 0.06, "triangle", 0.05); }
+      catch (e) { toast(errText(e)); lobbyKey = ""; renderLobby(); }
+    };
+    picks.appendChild(card);
+  }
+
+  const isHost = s.host === CID;
+  const missing = s.players.filter(p => !p.vehicle && !p.away);
+  $("startBtn").style.display = isHost ? "" : "none";
+  $("startBtn").disabled = running || missing.length > 0;
+  $("lobbyMsg").style.color = "var(--ink)";
+  $("lobbyMsg").textContent = isHost
+    ? (missing.length ? "Waiting for " + missing.map(p => p.name).join(", ") + " to pick a vehicle…" : (running ? "" : "Everyone's ready – press START! 🏁"))
+    : (me && !me.vehicle ? "Pick a vehicle! 👆" : "Waiting for the host 👑 to start the race…");
+}
+$("startBtn").onclick = async () => {
+  unlockAudio();
+  $("startBtn").disabled = true;
+  try { await serverAction("startRace", ROOM, CID); } catch (e) { toast(errText(e)); }
+  $("startBtn").disabled = false;
+};
+$("copyBtn").onclick = async () => {
+  const link = $("shareLink").textContent;
+  try { await navigator.clipboard.writeText(link); toast("Link copied ✅"); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("shareLink")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("Long-press to copy the link"); }
+};
+async function leave() {
+  const r = ROOM; goHome("");
+  try { await call("leaveRoom", r, CID); } catch (e) {}
+}
+$("leaveBtn").onclick = leave; $("leaveBtn2").onclick = leave;
+
+/* ===================== TRACK (same on every phone) ===================== */
+function seededRand(seed) { return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }; }
+function buildTrack(seed) {
+  const rnd = seededRand(seed >>> 0), obs = [];
+  let y = 700;
+  while (y < TRACK_LEN - 350) {
+    const pr = y / TRACK_LEN;
+    const blocked = rnd() < 0.35 + pr * 0.35 ? 2 : 1;
+    const lanes = [0, 1, 2];
+    for (let i = 2; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [lanes[i], lanes[j]] = [lanes[j], lanes[i]]; }
+    for (const lane of lanes.slice(0, blocked)) obs.push({ y: y + (rnd() - 0.5) * 30, lane, kind: OBSTACLES[Math.floor(rnd() * OBSTACLES.length)] });
+    y += 300 + rnd() * 220 - pr * 90;
+  }
+  return obs.sort((a, b) => a.y - b.y);
+}
+
+/* ===================== RACE (local driving) ===================== */
+function startLocalRace(s) {
+  const info = s.racers.find(r => r.id === CID);
+  race = {
+    round: s.round, startAt: s.startAt, timeLimit: s.timeLimit / 1000,
+    obstacles: buildTrack(s.seed), lastCount: null, go: false, others: {},
+    me: { id: CID, name: info.name, vehicle: info.vehicle, slot: info.slot,
+          lane: 1, x: 1, dist: 0, speed: 0, frozenUntil: 0, hits: 0, hitSet: new Set(), finished: false, ft: 0, flash: 0 }
+  };
+  // after a page reload, carry on from the saved progress
+  const saved = s.progress[CID];
+  if (saved) Object.assign(race.me, { dist: saved.d, lane: saved.l, x: saved.l, hits: saved.h, finished: saved.f, ft: saved.ft });
+  $("leftBtn").style.background = $("rightBtn").style.background = P_COLORS[info.slot];
+  show("race");
+}
+const elapsedNow = () => race ? (serverNow() - race.startAt) / 1000 : 0;
+
+function myProg() {
+  const m = race.me;
+  return { round: race.round, d: m.dist, s: m.speed, l: m.lane, h: m.hits, f: m.finished, ft: m.ft,
+           fz: performance.now() < m.frozenUntil, el: elapsedNow() };
+}
+
+function updateOthers(s) {
+  for (const r of s.racers) {
+    if (r.id === CID) continue;
+    const p = s.progress[r.id];
+    const o = race.others[r.id] || (race.others[r.id] = { name: r.name, vehicle: r.vehicle, slot: r.slot, d: 0, s: 0, l: 1, x: 1, disp: 0, el: 0, f: false, ft: 0, fz: false, h: 0 });
+    if (p) Object.assign(o, { d: p.d, s: p.s, l: p.l, f: p.f, ft: p.ft, fz: p.fz, el: p.el, h: p.h });
+  }
+}
+function estDist(o, el) {           // predict where a rival is now, between server updates
+  if (o.f || o.fz) return o.d;
+  return Math.min(o.d + o.s * Math.max(0, Math.min(1.5, el - o.el)), TRACK_LEN + 300);
+}
+
+function steer(dir) {
+  if (!race || elapsedNow() < 0 || race.me.finished) return;
+  race.me.lane = Math.max(0, Math.min(LANES - 1, race.me.lane + dir));
+  beep(dir < 0 ? 520 : 620, 0.05, "triangle", 0.04);
+}
+for (const [id, dir] of [["leftBtn", -1], ["rightBtn", 1]]) {
+  const b = $(id);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); unlockAudio(); b.classList.add("down"); steer(dir); });
+  for (const ev of ["pointerup","pointerleave","pointercancel"]) b.addEventListener(ev, () => b.classList.remove("down"));
+}
+window.addEventListener("keydown", e => {
+  if (view !== "race" || e.repeat) return;
+  if (["ArrowLeft","KeyA"].includes(e.code)) { steer(-1); e.preventDefault(); }
+  if (["ArrowRight","KeyD"].includes(e.code)) { steer(1); e.preventDefault(); }
+});
+
+function updateRace(now, dt) {
+  const el = elapsedNow(), me = race.me;
+  if (el < 0) {
+    const c = Math.ceil(-el);
+    if (c !== race.lastCount) { race.lastCount = c; if (c <= 3) beep(440, 0.15); }
+    return;
+  }
+  if (!race.go) { race.go = true; beep(880, 0.35); }
+
+  me.x += (me.lane - me.x) * Math.min(1, dt * 12);
+  for (const o of Object.values(race.others)) { o.x += (o.l - o.x) * Math.min(1, dt * 8); o.disp += (estDist(o, el) - o.disp) * Math.min(1, dt * 6); }
+
+  if (me.finished) { me.speed = Math.max(0, me.speed - 600 * dt); me.dist += me.speed * dt; return; }
+  if (el > race.timeLimit) { me.speed = 0; return; }
+  if (now < me.frozenUntil) { me.speed = 0; return; }
+  me.speed = Math.min(MAX_SPEED, me.speed + ACCEL * dt);
+  me.dist += me.speed * dt;
+
+  const px = me.x * 100 + 50;
+  const obs = race.obstacles;
+  for (let k = 0; k < obs.length; k++) {
+    const o = obs[k];
+    if (o.y - 28 > me.dist) break;
+    if (me.hitSet.has(k) || o.y + 28 < me.dist - CAR_LEN) continue;
+    if (Math.abs(px - (o.lane * 100 + 50)) < 66) {
+      me.hitSet.add(k); me.hits++; me.frozenUntil = now + FREEZE_MS; me.speed = 0; me.flash = now;
+      beep(120, 0.3, "sawtooth", 0.1);
+      if (navigator.vibrate) navigator.vibrate(150);
+      pollSoon();
+      break;
+    }
+  }
+  if (me.dist >= TRACK_LEN) { me.finished = true; me.ft = el; beep(990, 0.25, "triangle"); pollSoon(); }
+}
+
+/* ===================== Standings ===================== */
+function standings() {
+  if (!race) return [];
+  const el = elapsedNow(), me = race.me;
+  const list = [{ id: CID, name: me.name, vehicle: me.vehicle, slot: me.slot, d: me.dist, f: me.finished, ft: me.ft, h: me.hits }];
+  for (const [id, o] of Object.entries(race.others)) list.push({ id, name: o.name, vehicle: o.vehicle, slot: o.slot, d: o.disp || estDist(o, el), f: o.f, ft: o.ft, h: o.h });
+  return list.sort((a, b) => (a.f && b.f) ? a.ft - b.ft : a.f ? -1 : b.f ? 1 : b.d - a.d);
+}
+
+/* ===================== Rendering ===================== */
+const cv = $("cv"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = $("view").clientWidth; H = $("view").clientHeight;
+  cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", () => { if (view === "race") resize(); });
+
+function outlinedText(txt, x, y, size, fill, align = "center") {
+  ctx.font = `900 ${size}px Trebuchet MS, sans-serif`; ctx.textAlign = align;
+  ctx.lineWidth = Math.max(3, size / 7); ctx.strokeStyle = INK; ctx.fillStyle = fill; ctx.lineJoin = "round";
+  ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y);
+}
+
+function drawRace(now) {
+  const t = now / 1000, me = race.me, el = elapsedNow();
+  const s = Math.min(W / 360, H / 600);
+  const roadW = ROAD_W * s, roadX = (W - roadW) / 2;
+  const carY = H - 75 * s, frontY = carY - (CAR_LEN / 2) * s;
+  const frozen = now < me.frozenUntil;
+  const shake = frozen ? Math.sin(now / 20) * 3 : 0;
+  const wy = y => frontY - (y - me.dist) * s;
+
+  ctx.save(); ctx.translate(shake, 0);
+  ctx.fillStyle = "#7cc35a"; ctx.fillRect(-10, 0, W + 20, H);
+  ctx.fillStyle = "#68ad48";
+  const tuft = 70 * s, off = (me.dist * s) % tuft;
+  for (let y = -tuft + off; y < H; y += tuft) { ctx.beginPath(); ctx.arc(roadX / 2, y, 6 * s, 0, 7); ctx.arc(W - roadX / 2, y + tuft / 2, 6 * s, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#5d5f66"; ctx.fillRect(roadX, 0, roadW, H);
+  const kerb = 40 * s, koff = (me.dist * s) % (kerb * 2);
+  for (let y = -kerb * 2 + koff; y < H; y += kerb * 2) for (const kx of [roadX - 9 * s, roadX + roadW]) {
+    ctx.fillStyle = "#e63b2e"; ctx.fillRect(kx, y, 9 * s, kerb); ctx.fillStyle = "#fff"; ctx.fillRect(kx, y + kerb, 9 * s, kerb);
+  }
+  ctx.fillStyle = "#f4f1e8";
+  const dash = 50 * s, doff = (me.dist * s) % (dash * 2);
+  for (let l = 1; l < LANES; l++) for (let y = -dash * 2 + doff; y < H; y += dash * 2) ctx.fillRect(roadX + l * 100 * s - 2.5 * s, y, 5 * s, dash);
+
+  for (const ly of [0, TRACK_LEN]) {
+    const sy = wy(ly); if (sy < -40 || sy > H + 40) continue;
+    const sq = 15 * s;
+    for (let r = 0; r < 2; r++) for (let c = 0; c * sq < roadW; c++) { ctx.fillStyle = (r + c) % 2 ? INK : "#fff"; ctx.fillRect(roadX + c * sq, sy - sq * (r + 1), sq, sq); }
+    if (ly === TRACK_LEN) outlinedText("FINISH", W / 2, sy - 40 * s, 26 * s, "#ffc21a");
+  }
+
+  const ahead = (frontY + 80) / s, behind = (H - frontY + 80) / s;
+  race.obstacles.forEach((o, k) => {
+    if (o.y < me.dist - behind || o.y > me.dist + ahead) return;
+    const hitT = me.hitSet.has(k) ? (Math.min(1, (now - me.flash) / 600) || 1) : 0;
+    drawObstacle(ctx, o.kind, roadX + (o.lane * 100 + 50) * s, wy(o.y), s, hitT);
+  });
+
+  // rivals as ghosts
+  for (const o of Object.values(race.others)) {
+    const gy = wy(o.disp) + (CAR_LEN / 2) * s;
+    if (gy < -80 * s || gy > H + 80 * s) continue;
+    const gx = roadX + (o.x * 100 + 50) * s;
+    ctx.save(); ctx.globalAlpha = 0.4; drawVehicle(ctx, o.vehicle, gx, gy, s * 0.95, t); ctx.restore();
+    ctx.font = `800 ${12 * s + 4}px sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = P_COLORS[o.slot];
+    ctx.globalAlpha = 0.85; ctx.fillText(o.name, gx, gy - 54 * s); ctx.globalAlpha = 1;
+  }
+
+  // me
+  const vx = roadX + (me.x * 100 + 50) * s;
+  drawVehicle(ctx, me.vehicle, vx, carY, s, frozen ? 0 : t, { wobble: frozen });
+  if (frozen) {
+    ctx.fillStyle = "rgba(150,210,255,.35)"; rr(ctx, vx - 40 * s, carY - 58 * s, 80 * s, 116 * s, 16 * s); ctx.fill();
+    ctx.strokeStyle = "#e7f6ff"; ctx.lineWidth = 3 * s; ctx.stroke();
+    for (let k = 0; k < 3; k++) {
+      const a = t * 6 + k * 2.09;
+      ctx.fillStyle = "#ffe07a"; ctx.font = `${20 * s}px sans-serif`; ctx.textAlign = "center";
+      ctx.fillText("★", vx + Math.cos(a) * 30 * s, carY - 62 * s + Math.sin(a) * 8 * s);
+    }
+    outlinedText(`FROZEN ${((me.frozenUntil - now) / 1000).toFixed(1)}s`, vx, carY - 80 * s, 18 * s + 4, "#bfe6ff");
+  }
+  ctx.restore();
+
+  /* ---- HUD ---- */
+  const list = standings();
+  const myPos = list.findIndex(p => p.id === CID) + 1;
+  ctx.fillStyle = "rgba(255,248,230,.94)"; rr(ctx, 8, 8, W - 16, 50, 12); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.fillStyle = P_COLORS[me.slot]; ctx.beginPath(); ctx.arc(28, 27, 11, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.font = "800 15px Trebuchet MS, sans-serif";
+  ctx.fillText(me.name, 46, 32, W * 0.4);
+  ctx.textAlign = "right";
+  const timeTxt = el < 0 ? "0.0s" : (me.finished ? me.ft : Math.min(el, race.timeLimit)).toFixed(1) + "s";
+  ctx.fillText(`#${myPos}/${list.length}  ⏱ ${timeTxt}`, W - 18, 32);
+  rr(ctx, 20, 41, W - 40, 9, 4.5); ctx.fillStyle = "#e4d7b6"; ctx.fill();
+  rr(ctx, 20, 41, Math.max(9, (W - 40) * Math.min(1, me.dist / TRACK_LEN)), 9, 4.5); ctx.fillStyle = P_COLORS[me.slot]; ctx.fill();
+
+  // live standings box
+  if (list.length > 1) {
+    const bw = Math.min(150, W * 0.36), rh = 19, bh = list.length * rh + 10;
+    ctx.fillStyle = "rgba(255,248,230,.88)"; rr(ctx, 8, 66, bw, bh, 10); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
+    list.forEach((p, i) => {
+      const y = 66 + 5 + i * rh + 14;
+      ctx.fillStyle = P_COLORS[p.slot]; ctx.beginPath(); ctx.arc(22, y - 5, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.font = `${p.id === CID ? 900 : 700} 13px Trebuchet MS, sans-serif`;
+      ctx.fillText(`${i + 1}. ${p.name}${p.f ? " 🏁" : ""}`, 33, y, bw - 32);
+    });
+  }
+
+  // countdown / end messages
+  if (el < 0) {
+    const c = Math.ceil(-el);
+    outlinedText(c > 3 ? "Get ready!" : String(c), W / 2, H * 0.42, c > 3 ? 44 : 130, "#fff");
+    if (c > 3) outlinedText("Tap ◀ ▶ to dodge!", W / 2, H * 0.42 + 50, 22, "#ffc21a");
+  } else if (el < 1) outlinedText("GO!", W / 2, H * 0.42, 130, "#2fb14a");
+  if (me.finished) {
+    outlinedText(`${["🥇","🥈","🥉"][myPos - 1] || "🏁"} ${me.ft.toFixed(2)}s`, W / 2, H * 0.36, 40, "#ffc21a");
+    outlinedText("Waiting for others…", W / 2, H * 0.36 + 42, 20, "#fff");
+  } else if (el > race.timeLimit) outlinedText("TIME UP!", W / 2, H * 0.4, 60, "#e63b2e");
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - (frame.last || now)) / 1000); frame.last = now;
+  if (race && view === "race") { updateRace(now, dt); ctx.clearRect(0, 0, W, H); drawRace(now); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ===================== RESULTS ===================== */
+function renderResults() {
+  const s = snap; if (!s || !race) return;
+  const ranked = s.racers.map(r => {
+    const p = r.id === CID ? { d: race.me.dist, f: race.me.finished, ft: race.me.ft, h: race.me.hits } : (s.progress[r.id] || { d: 0, f: false, ft: 0, h: 0 });
+    return { ...r, d: p.d, f: p.f, ft: p.ft, h: p.h };
+  }).sort((a, b) => (a.f && b.f) ? a.ft - b.ft : a.f ? -1 : b.f ? 1 : b.d - a.d);
+
+  const podium = $("podium"); podium.innerHTML = "";
+  const heights = [120, 88, 64], colours = ["#ffc21a", "#c9ced6", "#d38a4a"];
+  for (const r of [1, 0, 2]) {
+    const p = ranked[r]; if (!p) continue;
+    const st = document.createElement("div"); st.className = "step";
+    st.appendChild(iconCanvas(p.vehicle, 140));
+    st.insertAdjacentHTML("beforeend",
+      `<div class="nm" style="color:${P_COLORS[p.slot]}">${escapeHtml(p.name)}${p.id === CID ? " (you)" : ""}</div>
+       <div class="tm">${p.f ? p.ft.toFixed(2) + "s" : "DNF " + Math.round(Math.min(1, p.d / TRACK_LEN) * 100) + "%"} · 💥${p.h}</div>
+       <div class="block" style="height:${heights[r]}px;background:${colours[r]}">${["1st","2nd","3rd"][r]}</div>`);
+    podium.appendChild(st);
+  }
+  $("fullTable").innerHTML = "<tr><th>#</th><th>Player</th><th>Vehicle</th><th>Time</th><th>Hits</th></tr>" +
+    ranked.map((p, i) => `<tr style="${p.id === CID ? "background:#fff1bf" : ""}"><td>${i + 1}</td>
+      <td style="color:${P_COLORS[p.slot]}">${escapeHtml(p.name)}</td><td>${vName(p.vehicle)}</td>
+      <td>${p.f ? p.ft.toFixed(2) + "s" : "DNF"}</td><td>${p.h}</td></tr>`).join("");
+
+  const isHost = s.host === CID;
+  $("hostBtns").style.display = isHost ? "" : "none";
+  $("resMsg").textContent = isHost ? "" : "Waiting for the host 👑 to start the next race…";
+  if (resultsRound === s.round && renderResults.played !== s.round) {
+    renderResults.played = s.round;
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.18, "triangle"), i * 140));
+  }
+}
+$("againBtn").onclick = async () => { try { await serverAction("startRace", ROOM, CID); } catch (e) { toast(errText(e)); } };
+$("lobbyBtn").onclick = async () => { try { await serverAction("backToLobby", ROOM, CID); } catch (e) { toast(errText(e)); } };
+</script>
+</body>
+</html>
